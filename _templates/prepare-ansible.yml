@@ -87,7 +87,7 @@ steps:
             ${{ parameters.pythonVenvPath }}/bin/pip install --upgrade ansible-lint
         echo "##[endgroup]"
         echo "##[group]Update cryptography (Fix DeprecationWarning)"
-            ${{ parameters.pythonVenvPath }}/bin/pip install --upgrade cryptography<51.0.0
+            ${{ parameters.pythonVenvPath }}/bin/pip install --upgrade 'cryptography<51.0.0'
         echo "##[endgroup]"
 
         if [ -f "$(Pipeline.Workspace)/ansible/${{ parameters.ansibleRepositoryAnsiblePath }}/${{ parameters.pythonRequirementsFileRelativePath }}" ]; then
