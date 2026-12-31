@@ -47,41 +47,43 @@ steps:
       targetType: "inline"
       script: |
         echo "##[group]Setup Python Virtual Environment"
-            python3 -m venv --clear ${{ parameters.pythonVenvPath }}
+            python3 -m venv --clear --relocatable ${{ parameters.pythonVenvPath }}
             ${{ parameters.pythonVenvPath }}/bin/pip install --upgrade pip
         echo "##[endgroup]"
       failOnStderr: true
 
-  # - task: Bash@3
-  #   name: "createVenvCacheKey"
-  #   displayName: "Create Cache Key for Venv"
-  #   inputs:
-  #     targetType: "inline"
-  #     script: |
-  #       if [ -f "$(Pipeline.Workspace)/ansible/${{ parameters.ansibleRepositoryAnsiblePath }}/${{ parameters.pythonRequirementsFileRelativePath }}" ]; then
-  #           echo "##vso[task.setvariable variable=venvCacheKey;]venv | v${{ parameters.pythonVenvCacheVersion }} | "$(Agent.OS)" | $(Pipeline.Workspace)/ansible/${{ parameters.ansibleRepositoryAnsiblePath }}/${{ parameters.pythonRequirementsFileRelativePath }}"
-  #       else
-  #           echo "##vso[task.setvariable variable=venvCacheKey;]venv | v${{ parameters.pythonVenvCacheVersion }} | $(Agent.OS)"
-  #       fi
-  #     failOnStderr: true
+  - task: Bash@3
+    name: "createVenvCacheKey"
+    displayName: "Create Cache Key for Venv"
+    inputs:
+      targetType: "inline"
+      script: |
+        if [ -f "$(Pipeline.Workspace)/ansible/${{ parameters.ansibleRepositoryAnsiblePath }}/${{ parameters.pythonRequirementsFileRelativePath }}" ]; then
+            echo "##vso[task.setvariable variable=venvCacheKey;]venv | v${{ parameters.pythonVenvCacheVersion }} | "$(Agent.OS)" | $(Pipeline.Workspace)/ansible/${{ parameters.ansibleRepositoryAnsiblePath }}/${{ parameters.pythonRequirementsFileRelativePath }}"
+        else
+            echo "##vso[task.setvariable variable=venvCacheKey;]venv | v${{ parameters.pythonVenvCacheVersion }} | $(Agent.OS)"
+        fi
+      failOnStderr: true
 
-  # - task: Cache@2
-  #   name: "cacheVenv"
-  #   displayName: "Cache Python venv"
-  #   inputs:
-  #     key: "$(venvCacheKey)"
-  #     path: ${{ parameters.pythonVenvPath }}
-  #     cacheHitVar: cacheRestored
+  - task: Cache@2
+    name: "cacheVenv"
+    displayName: "Cache Python venv"
+    inputs:
+      key: "$(venvCacheKey)"
+      path: ${{ parameters.pythonVenvPath }}
+      cacheHitVar: cacheRestored
 
   - task: Bash@3
     name: "installDependencies"
     displayName: "Install Dependencies"
-    # condition: ne(variables.cacheRestored, 'true')
+    condition: eq(variables.cacheRestored, 'false')
     inputs:
       targetType: "inline"
       script: |
         echo "##[group]Install Ansible"
             ${{ parameters.pythonVenvPath }}/bin/pip install --upgrade ansible
+            ${{ parameters.pythonVenvPath }}/bin/pip install --upgrade cryptography<51.0.0
+            # Fix DeprecationWarning
         echo "##[endgroup]"
         echo "##[group]Install Ansible-Lint"
             ${{ parameters.pythonVenvPath }}/bin/pip install --upgrade ansible-lint
@@ -102,6 +104,18 @@ steps:
         else
             echo "No Ansible Galaxy requirements file found at $(Pipeline.Workspace)/ansible/${{ parameters.ansibleRepositoryAnsiblePath }}/${{ parameters.ansibleRequirementsFileRelativePath }}, skipping Ansible Galaxy collections installation."
         fi
+      failOnStderr: true
+
+  - task: Bash@3
+    name: "updatePythonPath"
+    displayName: "Update Compiled Module Interpreter Path"
+    condition: eq(variables.cacheRestored, 'true')
+    inputs:
+      targetType: "inline"
+      script: |
+        echo "##[group]Reconfigure Python Virtual Environment"
+            python3 -m venv ${{ parameters.pythonVenvPath }}
+        echo "##[endgroup]"
       failOnStderr: true
 
   - ${{ each sshConfig in parameters.ansibleSshConfigurations }}:
